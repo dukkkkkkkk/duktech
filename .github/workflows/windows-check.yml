@@ -40,18 +40,17 @@ jobs:
       - name: Something playing
         shell: powershell
         run: |
-          # A silent 5 minute wav, played by a process called Spotify.exe
-          $n = 8000*300; $fs=[IO.File]::Create("$pwd\s.wav"); $w=New-Object IO.BinaryWriter $fs
-          $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36+$n)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]8000); $w.Write([int]8000); $w.Write([int16]1); $w.Write([int16]8); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$n); $w.Write([byte[]](,128*$n)); $w.Close()
           @'
           $ErrorActionPreference='Continue'
           Start-Transcript player.txt | Out-Null
           [void][Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime]
-          [void][Windows.Media.Core.MediaSource,Windows.Media.Core,ContentType=WindowsRuntime]
           $p=New-Object Windows.Media.Playback.MediaPlayer
-          $i=New-Object Windows.Media.Playback.MediaPlaybackItem ([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]"file:///$($pwd.Path.Replace('\','/'))/s.wav"))
-          $d=$i.GetDisplayProperties(); $d.Type=1; $d.MusicProperties.Title="R$([char]0xEA)ve"; $d.MusicProperties.Artist='Tester'; $i.ApplyDisplayProperties($d)
-          $p.Source=$i; $p.Play(); 1..60 | % { Start-Sleep 1; if($_ -eq 5){ "state $($p.PlaybackSession.PlaybackState) error" } }
+          $p.CommandManager.IsEnabled=$false
+          $c=$p.SystemMediaTransportControls
+          $c.IsEnabled=$true; $c.IsPlayEnabled=$true; $c.IsPauseEnabled=$true
+          $c.DisplayUpdater.Type=1; $c.DisplayUpdater.MusicProperties.Title="R$([char]0xEA)ve"; $c.DisplayUpdater.MusicProperties.Artist='Tester'; $c.DisplayUpdater.Update()
+          $c.PlaybackStatus=3
+          1..60 | % { Start-Sleep 1; if($_ -eq 5){ "status $($c.PlaybackStatus) title $($c.DisplayUpdater.MusicProperties.Title)" } }
           '@ | Set-Content player.ps1 -Encoding UTF8
           $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0"; Copy-Item "$ps\powershell.exe" "$ps\Spotify.exe" -ErrorAction Continue
           $exe = if (Test-Path "$ps\Spotify.exe") {"$ps\Spotify.exe"} else {"$ps\powershell.exe"}; "player: $exe"

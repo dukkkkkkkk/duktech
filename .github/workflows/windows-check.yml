@@ -1,0 +1,61 @@
+name: Windows music check
+on:
+  push:
+    paths: [".github/workflows/windows-check.yml", "src/main/java/**/music/**"]
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - name: Compile
+        shell: bash
+        run: |
+          mkdir -p t/io/github/dukkkkkkkk/duktech/music out
+          curl -fsSL -o gson.jar https://repo1.maven.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.jar
+          cat > t/io/github/dukkkkkkkk/duktech/music/Check.java <<'J'
+          package io.github.dukkkkkkkk.duktech.music;
+          import java.io.PrintStream;
+          public class Check { public static void main(String[] a) throws Exception { try (PrintStream o = new PrintStream(a[0], "UTF-8")) {
+            for (boolean spotify : new boolean[]{true, false}) for (int i = 0; i < 2; i++) { long t = System.nanoTime(); String r;
+              try { r = String.valueOf(NowPlaying.query(spotify)); } catch (Throwable e) { r = "FAILED " + e; }
+              o.println("query spotifyOnly=" + spotify + " " + (System.nanoTime() - t) / 1000000 + "ms " + r); }
+            for (var c : new NowPlaying.Control[]{NowPlaying.Control.PLAY_PAUSE}) try { NowPlaying.control(false, c); Thread.sleep(1000); o.println("after pause " + NowPlaying.query(false)); } catch (Throwable e) { o.println("control FAILED " + e); }
+            try { byte[] b = NowPlaying.art(false); o.println("art " + (b == null ? "none" : b.length + " bytes")); } catch (Throwable e) { o.println("art FAILED " + e); }
+          } } }
+          J
+          D=src/main/java/io/github/dukkkkkkkk/duktech/music
+          javac -encoding UTF-8 -cp gson.jar -d out $D/Song.java $D/NowPlaying.java t/io/github/dukkkkkkkk/duktech/music/Check.java
+      - name: Nothing playing, no console
+        shell: powershell
+        run: |
+          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','idle.txt' -Wait
+          Get-Content idle.txt -Encoding UTF8
+      - name: Something playing
+        shell: powershell
+        run: |
+          # A silent 5 minute wav, played by a process called Spotify.exe
+          $n = 8000*300; $fs=[IO.File]::Create("$pwd\s.wav"); $w=New-Object IO.BinaryWriter $fs
+          $w.Write([Text.Encoding]::ASCII.GetBytes('RIFF')); $w.Write([int](36+$n)); $w.Write([Text.Encoding]::ASCII.GetBytes('WAVEfmt ')); $w.Write([int]16); $w.Write([int16]1); $w.Write([int16]1); $w.Write([int]8000); $w.Write([int]8000); $w.Write([int16]1); $w.Write([int16]8); $w.Write([Text.Encoding]::ASCII.GetBytes('data')); $w.Write([int]$n); $w.Write([byte[]](,128*$n)); $w.Close()
+          @'
+          $ErrorActionPreference='Continue'
+          Start-Transcript player.txt | Out-Null
+          [void][Windows.Media.Playback.MediaPlayer,Windows.Media.Playback,ContentType=WindowsRuntime]
+          [void][Windows.Media.Core.MediaSource,Windows.Media.Core,ContentType=WindowsRuntime]
+          $p=New-Object Windows.Media.Playback.MediaPlayer
+          $i=New-Object Windows.Media.Playback.MediaPlaybackItem ([Windows.Media.Core.MediaSource]::CreateFromUri([Uri]"file:///$($pwd.Path.Replace('\','/'))/s.wav"))
+          $d=$i.GetDisplayProperties(); $d.Type=1; $d.MusicProperties.Title="R$([char]0xEA)ve"; $d.MusicProperties.Artist='Tester'; $i.ApplyDisplayProperties($d)
+          $p.Source=$i; $p.Play(); 1..60 | % { Start-Sleep 1; if($_ -eq 5){ "state $($p.PlaybackSession.PlaybackState) error" } }
+          '@ | Set-Content player.ps1 -Encoding UTF8
+          $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0"; Copy-Item "$ps\powershell.exe" "$ps\Spotify.exe" -ErrorAction Continue
+          $exe = if (Test-Path "$ps\Spotify.exe") {"$ps\Spotify.exe"} else {"$ps\powershell.exe"}; "player: $exe"
+          Start-Process $exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','player.ps1'
+          Start-Sleep 10
+          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','playing.txt' -Wait
+          Get-Content playing.txt -Encoding UTF8; Get-Content player.txt -ErrorAction Continue

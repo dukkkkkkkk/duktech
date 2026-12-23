@@ -1,0 +1,5 @@
+Download Hackware.SDK.jar and put it in this folder (libs/Hackware.SDK.jar):
+
+https://www.hackware.me/api/client/sdk/download/latest/Hackware.SDK.jar
+
+It's compile-only — it is NOT bundled into the plugin jar.

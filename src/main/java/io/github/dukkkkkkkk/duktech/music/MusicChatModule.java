@@ -1,0 +1,102 @@
+package io.github.dukkkkkkkk.duktech.music;
+
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
+
+import me.hackware.api.event.SubscribeEvent;
+import me.hackware.api.event.impl.TickStartEvent;
+import me.hackware.api.module.Category;
+import me.hackware.api.module.Module;
+import me.hackware.api.setting.impl.BooleanSetting;
+import me.hackware.api.setting.impl.NumberSetting;
+import me.hackware.api.setting.impl.StringSetting;
+import net.minecraft.client.Minecraft;
+import org.slf4j.Logger;
+
+/** Tells chat what song you're listening to every few minutes. */
+public final class MusicChatModule extends Module {
+
+    private final NumberSetting<Integer> interval = addSettings(
+            new NumberSetting<>("Interval", "Minutes between messages.", 5).min(1).max(60).step(1));
+    private final StringSetting prefix = addSettings(
+            new StringSetting("Prefix").description("What to say before the song name.").defaultValue("Listening to"));
+    private final BooleanSetting showArtist = addSettings(
+            new BooleanSetting("Artist", "Add \"by <artist>\" after the song name.", true));
+    private final BooleanSetting skipRepeats = addSettings(
+            new BooleanSetting("Skip Repeats", "Stay quiet if the song is the same as last time.", false));
+    private final BooleanSetting spotifyOnly = addSettings(
+            new BooleanSetting("Spotify Only", "Off = also announce other media apps. Careful: that includes browser video titles.", true));
+
+    /** Wait this long after joining or enabling, so the message isn't sent while still loading in. */
+    private static final long JOIN_DELAY_NANOS = 15_000_000_000L;
+
+    private final Logger log;
+    private long nextAt;
+    private boolean looking;
+    private String lastSong = "";
+
+    public MusicChatModule(Category category, Logger log) {
+        super("MusicChat", "Says what song you're playing in chat every so often.", category);
+        this.log = log;
+    }
+
+    @Override
+    protected void onEnable() {
+        nextAt = System.nanoTime() + JOIN_DELAY_NANOS;
+        lastSong = "";
+        if (!NowPlaying.SUPPORTED) {
+            log.warn("MusicChat: reading the current song only works on Windows, so nothing will be sent.");
+        }
+    }
+
+    @SubscribeEvent
+    public void onTick(TickStartEvent event) {
+        long now = System.nanoTime();
+        if (Minecraft.getInstance().player == null) {
+            // Not in a world: hold off until a bit after joining, but never bring a message forward.
+            if (nextAt - now < JOIN_DELAY_NANOS) nextAt = now + JOIN_DELAY_NANOS;
+            return;
+        }
+        if (looking || nextAt - now > 0 || !NowPlaying.SUPPORTED) return;
+
+        nextAt = now + interval.get() * 60_000_000_000L;
+        look(song -> {
+            if (!isEnabled() || song == null || !song.playing()) return;
+            String key = song.title() + "\n" + song.artist();
+            if (skipRepeats.get() && key.equals(lastSong)) return;
+            lastSong = key;
+            say(song);
+        }, error -> log.warn("MusicChat: couldn't read the current song: {}", error));
+    }
+
+    /** Looks up the song in the background, then answers on the game thread. */
+    void look(Consumer<Song> found, Consumer<String> failed) {
+        boolean spotify = spotifyOnly.get();
+        looking = true;
+        CompletableFuture.runAsync(() -> {
+            Runnable answer;
+            try {
+                Song song = NowPlaying.query(spotify);
+                answer = () -> found.accept(song);
+            } catch (Exception e) {
+                String message = String.valueOf(e.getMessage());
+                answer = () -> failed.accept(message);
+            }
+            Runnable result = answer;
+            Minecraft.getInstance().execute(() -> {
+                looking = false;
+                result.run();
+            });
+        });
+    }
+
+    void say(Song song) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return; // left the server while we were looking
+        mc.player.connection.sendChat(line(song));
+    }
+
+    String line(Song song) {
+        return song.chatLine(prefix.get(), showArtist.get());
+    }
+}

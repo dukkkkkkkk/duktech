@@ -7,8 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-    runs-on: ${{ matrix.os }}
+        app: [Spotify, OtherPlayer]
+    runs-on: windows-2025
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
@@ -23,11 +23,10 @@ jobs:
           package io.github.dukkkkkkkk.duktech.music;
           import java.io.PrintStream;
           public class Check { public static void main(String[] a) throws Exception { try (PrintStream o = new PrintStream(a[0], "UTF-8")) {
-            for (boolean spotify : new boolean[]{true, false}) for (int i = 0; i < 2; i++) { long t = System.nanoTime(); String r;
-              try { r = String.valueOf(NowPlaying.query(spotify)); } catch (Throwable e) { r = "FAILED " + e; }
-              o.println("query spotifyOnly=" + spotify + " " + (System.nanoTime() - t) / 1000000 + "ms " + r); }
-            for (var c : new NowPlaying.Control[]{NowPlaying.Control.PLAY_PAUSE}) try { NowPlaying.control(false, c); Thread.sleep(1000); o.println("after pause " + NowPlaying.query(false)); } catch (Throwable e) { o.println("control FAILED " + e); }
-            try { byte[] b = NowPlaying.art(false); o.println("art " + (b == null ? "none" : b.length + " bytes")); } catch (Throwable e) { o.println("art FAILED " + e); }
+            try { Song song = NowPlaying.query(); o.println("query " + song);
+              NowPlaying.control(NowPlaying.Control.PLAY_PAUSE); byte[] art = NowPlaying.art(); o.println("art " + (art == null ? "none" : art.length + " bytes"));
+              boolean want = a[1].equals("playing"); if (want != (song != null && song.title().equals("R\u00eave") && song.artist().equals("Tester") && song.playing() && song.spotify() == a[2].equals("Spotify"))) throw new AssertionError("wrong song"); o.println("PASS");
+            } catch (Throwable e) { e.printStackTrace(o); }
           } } }
           J
           D=src/main/java/io/github/dukkkkkkkk/duktech/music
@@ -35,8 +34,8 @@ jobs:
       - name: Nothing playing, no console
         shell: powershell
         run: |
-          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','idle.txt' -Wait
-          Get-Content idle.txt -Encoding UTF8
+          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','idle.txt','idle','${{ matrix.app }}' -Wait
+          Get-Content idle.txt -Encoding UTF8; if (-not (Select-String PASS idle.txt)) { exit 1 }
       - name: Something playing
         shell: powershell
         run: |
@@ -52,9 +51,8 @@ jobs:
           $c.PlaybackStatus=3
           1..60 | % { Start-Sleep 1; if($_ -eq 5){ "status $($c.PlaybackStatus) title $($c.DisplayUpdater.MusicProperties.Title)" } }
           '@ | Set-Content player.ps1 -Encoding UTF8
-          $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0"; Copy-Item "$ps\powershell.exe" "$ps\Spotify.exe" -ErrorAction Continue
-          $exe = if (Test-Path "$ps\Spotify.exe") {"$ps\Spotify.exe"} else {"$ps\powershell.exe"}; "player: $exe"
+          $ps="$env:WINDIR\System32\WindowsPowerShell\v1.0"; $exe="$ps\${{ matrix.app }}.exe"; Copy-Item "$ps\powershell.exe" $exe
           Start-Process $exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File','player.ps1'
           Start-Sleep 10
-          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','playing.txt' -Wait
-          Get-Content playing.txt -Encoding UTF8; Get-Content player.txt -ErrorAction Continue
+          Start-Process javaw -ArgumentList '-cp','gson.jar;out','io.github.dukkkkkkkk.duktech.music.Check','playing.txt','playing','${{ matrix.app }}' -Wait
+          Get-Content playing.txt -Encoding UTF8; if (-not (Select-String PASS playing.txt)) { Get-Content player.txt; exit 1 }

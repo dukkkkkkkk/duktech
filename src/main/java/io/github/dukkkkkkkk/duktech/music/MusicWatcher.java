@@ -18,7 +18,6 @@ public final class MusicWatcher {
      */
     private record Result(Song song, String problem, long at, long positionAt) {}
 
-    private final MusicChatModule module;
     private final Logger log;
 
     private volatile Result result;
@@ -27,8 +26,7 @@ public final class MusicWatcher {
     /** Every request goes on the end of this, so they never overlap. */
     private CompletableFuture<Void> queue = CompletableFuture.completedFuture(null);
 
-    public MusicWatcher(MusicChatModule module, Logger log) {
-        this.module = module;
+    public MusicWatcher(Logger log) {
         this.log = log;
     }
 
@@ -37,8 +35,7 @@ public final class MusicWatcher {
         if (!NowPlaying.SUPPORTED || !queue.isDone()) return;
         Result r = result;
         if (r == null || System.nanoTime() - r.at > REFRESH_NANOS) {
-            boolean spotifyOnly = module.spotifyOnly();
-            queue = CompletableFuture.runAsync(() -> refresh(spotifyOnly));
+            queue = CompletableFuture.runAsync(this::refresh);
         }
     }
 
@@ -48,20 +45,19 @@ public final class MusicWatcher {
 
     private void send(NowPlaying.Control control) {
         if (!NowPlaying.SUPPORTED) return;
-        boolean spotifyOnly = module.spotifyOnly();
         queue = queue.thenRunAsync(() -> {
             try {
-                NowPlaying.control(spotifyOnly, control);
-            } catch (Exception e) {
-                log.warn("Music: couldn't send {}: {}", control, e.getMessage());
+                NowPlaying.control(control);
+            } catch (Throwable e) {
+                log.warn("Music: couldn't send {}", control, e);
             }
-            refresh(spotifyOnly);
+            refresh();
         });
     }
 
-    private void refresh(boolean spotifyOnly) {
+    private void refresh() {
         try {
-            Song song = NowPlaying.query(spotifyOnly);
+            Song song = NowPlaying.query();
             long now = System.nanoTime();
             Result old = result;
             // Windows repeats an old position until the app sends a new one; keep counting from when it was new.
@@ -72,12 +68,12 @@ public final class MusicWatcher {
             } else if (!song.sameTrack(artSong)) {
                 art = null;
                 artSong = song; // set first: a cover that fails to load isn't retried every refresh
-                art = NowPlaying.art(spotifyOnly);
+                art = NowPlaying.art();
             }
-        } catch (Exception e) {
+        } catch (Throwable e) { // errors too, or the card would say "Looking..." forever
             Result old = result;
-            if (old == null || old.problem == null) log.warn("Music: couldn't read the current song: {}", e.getMessage());
-            result = new Result(null, "Couldn't read the song (see log)", System.nanoTime(), 0);
+            if (old == null || old.problem == null) log.warn("Music: couldn't read the current song", e);
+            result = new Result(null, "Error: " + (e.getMessage() == null ? e.toString() : e.getMessage()), System.nanoTime(), 0);
         }
     }
 
@@ -93,7 +89,7 @@ public final class MusicWatcher {
         Result r = result;
         if (r == null) return "Looking...";
         if (r.problem != null) return r.problem;
-        return module.spotifyOnly() ? "Spotify isn't open" : "Nothing is playing";
+        return "Nothing is playing";
     }
 
     /** How far into the song it is right now, filling in the time since the last lookup. */

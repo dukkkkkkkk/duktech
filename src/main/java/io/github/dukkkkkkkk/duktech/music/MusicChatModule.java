@@ -25,7 +25,7 @@ public final class MusicChatModule extends Module {
     private final BooleanSetting skipRepeats = addSettings(
             new BooleanSetting("Skip Repeats", "Stay quiet if the song is the same as last time.", false));
     private final BooleanSetting spotifyOnly = addSettings(
-            new BooleanSetting("Spotify Only", "Off = also announce other media apps. Careful: that includes browser video titles.", true));
+            new BooleanSetting("Spotify Only", "Only post music from the Spotify app. Off = other apps too. Careful: that includes browser video titles.", true));
 
     /** Wait at least this long after joining, so the message isn't sent while still loading in. */
     private static final long JOIN_DELAY_NANOS = 15_000_000_000L;
@@ -61,7 +61,7 @@ public final class MusicChatModule extends Module {
 
         nextAt = now + intervalNanos();
         look(song -> {
-            if (!isEnabled() || song == null || !song.playing()) return;
+            if (!isEnabled() || song == null || !song.playing() || !allowed(song)) return;
             String key = song.title() + "\n" + song.artist();
             if (skipRepeats.get() && key.equals(lastSong)) return;
             lastSong = key;
@@ -71,15 +71,14 @@ public final class MusicChatModule extends Module {
 
     /** Looks up the song in the background, then answers on the game thread. */
     void look(Consumer<Song> found, Consumer<String> failed) {
-        boolean spotify = spotifyOnly.get();
         looking = true;
         CompletableFuture.runAsync(() -> {
             Runnable answer;
             try {
-                Song song = NowPlaying.query(spotify);
+                Song song = NowPlaying.query();
                 answer = () -> found.accept(song);
-            } catch (Exception e) {
-                String message = String.valueOf(e.getMessage());
+            } catch (Throwable e) { // errors too, or "looking" would never be cleared
+                String message = e.getMessage() == null ? e.toString() : e.getMessage();
                 answer = () -> failed.accept(message);
             }
             Runnable result = answer;
@@ -98,7 +97,13 @@ public final class MusicChatModule extends Module {
 
     // ── for the ClickGUI tab ─────────────────────────────────
 
-    public boolean spotifyOnly() { return spotifyOnly.get(); }
+    /** Whether this song may be posted on its own. Asking for it with a click or a command is always fine. */
+    public boolean allowed(Song song) { return song.spotify() || !spotifyOnly.get(); }
+
+    public void allowOtherApps() {
+        spotifyOnly.setValue(false);
+        saveContainerSettings();
+    }
 
     public int intervalMinutes() { return interval.get(); }
 

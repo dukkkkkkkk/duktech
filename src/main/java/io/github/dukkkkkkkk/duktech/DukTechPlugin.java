@@ -43,7 +43,7 @@ public final class DukTechPlugin implements Plugin {
 
         FontLibrary fonts = new FontLibrary(ctx.logger());
         fonts.registerAll(ctx);
-        tab = new DukTechTab(music, new MusicWatcher(music, ctx.logger()), fonts);
+        tab = new DukTechTab(music, new MusicWatcher(ctx.logger()), fonts);
         ctx.registerClickGuiTab(tab);
         finishFontChange(fonts);
 

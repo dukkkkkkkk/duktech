@@ -4,8 +4,8 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-/** The track a media app reports, and how it turns into a chat line. */
-public record Song(String title, String artist, boolean playing, long positionMs, long lengthMs) {
+/** The track a media app reports, and how it turns into a chat line. {@code spotify} is whether that app is Spotify. */
+public record Song(String title, String artist, boolean playing, long positionMs, long lengthMs, boolean spotify) {
 
     /** Vanilla's chat limit; servers kick for anything longer. */
     static final int MAX_CHAT = 256;
@@ -15,9 +15,8 @@ public record Song(String title, String artist, boolean playing, long positionMs
         JsonObject o = JsonParser.parseString(json).getAsJsonObject();
         String title = clean(string(o, "title"));
         if (title.isEmpty()) return null;
-        JsonElement playing = o.get("playing");
-        return new Song(title, clean(string(o, "artist")), playing != null && playing.getAsBoolean(),
-                number(o, "position"), number(o, "length"));
+        return new Song(title, clean(string(o, "artist")), flag(o, "playing"),
+                number(o, "position"), number(o, "length"), flag(o, "spotify"));
     }
 
     /** Whether this is the same track, wherever it is up to. */
@@ -42,6 +41,11 @@ public record Song(String title, String artist, boolean playing, long positionMs
     private static String string(JsonObject o, String key) {
         JsonElement e = o.get(key);
         return e == null || e.isJsonNull() ? "" : e.getAsString();
+    }
+
+    private static boolean flag(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && !e.isJsonNull() && e.getAsBoolean();
     }
 
     private static long number(JsonObject o, String key) {

@@ -18,7 +18,7 @@ Open `preview.html` in a browser to play with the shaders outside the game.
 
 ## The DukTech tab
 
-**Music** shows the song that's playing with its cover, and has previous / play / next buttons. Under
+**Music** shows whatever is playing (Spotify, a browser, any media app) with its cover, and has previous / play / next buttons. Under
 that you can turn MusicChat on or off, change how often it posts, and post the song right now.
 
 **Fonts** has about 1,900 Google Fonts, plus the ones on your PC. Point at a font to preview it, click
@@ -42,7 +42,7 @@ interval after you turn it on.
 | Prefix | `Listening to` | What to say before the song name |
 | Artist | on | Adds "by *artist*" |
 | Skip Repeats | off | Stay quiet if it's the same song as last time |
-| Spotify Only | on | Off also announces other media apps, **including the titles of browser videos** |
+| Spotify Only | on | Only posts music from the Spotify app. Off also posts other apps, **including the titles of browser videos** |
 
 - `.song` shows only you what it can see right now.
 - `.song say` sends it to chat straight away.

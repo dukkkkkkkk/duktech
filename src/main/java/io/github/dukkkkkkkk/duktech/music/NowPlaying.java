@@ -14,8 +14,8 @@ import java.util.concurrent.TimeUnit;
  * no login or API key. Java can't call that API directly, so each request is one short PowerShell
  * process. It is slow (up to a few seconds): never call it on the game thread.
  *
- * <p>{@code spotifyOnly} means only look at Spotify; otherwise it's Spotify first, then whatever
- * media app is active.
+ * <p>If several apps have something open, one that is playing beats one that is paused, and then
+ * Spotify beats the rest.
  */
 final class NowPlaying {
 
@@ -37,22 +37,22 @@ final class NowPlaying {
     private NowPlaying() {}
 
     /** The current track, or null if there isn't one. */
-    static Song query(boolean spotifyOnly) throws IOException, InterruptedException {
-        String out = run(querySource(spotifyOnly));
+    static Song query() throws IOException, InterruptedException {
+        String out = run(querySource());
         if (out.isEmpty()) throw new IOException("PowerShell printed nothing");
         return Song.parse(out);
     }
 
-    static void control(boolean spotifyOnly, Control control) throws IOException, InterruptedException {
-        run(controlSource(spotifyOnly, control));
+    static void control(Control control) throws IOException, InterruptedException {
+        run(controlSource(control));
     }
 
     /** The current track's cover as image file bytes, or null if it has none. */
-    static byte[] art(boolean spotifyOnly) throws IOException, InterruptedException {
+    static byte[] art() throws IOException, InterruptedException {
         // Through a file: image data is too big and fragile to pass through PowerShell's stdout.
         Path file = Files.createTempFile("duktech-art", ".img");
         try {
-            run(artSource(spotifyOnly, file));
+            run(artSource(file));
             byte[] bytes = Files.readAllBytes(file);
             return bytes.length == 0 ? null : bytes;
         } finally {
@@ -94,20 +94,21 @@ final class NowPlaying {
 
     // ── PowerShell ───────────────────────────────────────────
 
-    static String querySource(boolean spotifyOnly) {
-        return script(spotifyOnly, "if(-not $s){'{}';return};" + PROPERTIES
+    static String querySource() {
+        return script("if(-not $s){'{}';return};" + PROPERTIES
                 + "$t=$s.GetTimelineProperties();"
                 + "@{title=$m.Title;artist=$m.Artist;playing=([int]$s.GetPlaybackInfo().PlaybackStatus -eq 4);"
-                + "position=[int64]$t.Position.TotalMilliseconds;length=[int64]$t.EndTime.TotalMilliseconds}|ConvertTo-Json -Compress");
+                + "position=[int64]$t.Position.TotalMilliseconds;length=[int64]$t.EndTime.TotalMilliseconds;"
+                + "spotify=($s.SourceAppUserModelId -match 'Spotify')}|ConvertTo-Json -Compress");
     }
 
-    static String controlSource(boolean spotifyOnly, Control control) {
-        return script(spotifyOnly, "if($s){$null=Await ($s." + control.method + "()) ([bool])}");
+    static String controlSource(Control control) {
+        return script("if($s){$null=Await ($s." + control.method + "()) ([bool])}");
     }
 
-    static String artSource(boolean spotifyOnly, Path file) {
+    static String artSource(Path file) {
         String target = file.toString().replace("'", "''"); // the only escape a single-quoted PowerShell string has
-        return script(spotifyOnly, "if(-not $s){return};" + PROPERTIES
+        return script("if(-not $s){return};" + PROPERTIES
                 + "if(-not $m.Thumbnail){return};"
                 + "$ras=Await ($m.Thumbnail.OpenReadAsync()) ([Windows.Storage.Streams.IRandomAccessStreamWithContentType,Windows.Storage,ContentType=WindowsRuntime]);"
                 // PowerShell can't pass this stream to AsStreamForRead normally (it only sees a COM object); reflection can.
@@ -118,7 +119,7 @@ final class NowPlaying {
     }
 
     /** Wraps {@code body}, which sees the media session as {@code $s} (null if there isn't one). */
-    private static String script(boolean spotifyOnly, String body) {
+    private static String script(String body) {
         return "$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';"
                 // UTF-8 output, or non-English song names turn into '?'.
                 + "[Console]::OutputEncoding=New-Object System.Text.UTF8Encoding $false;"
@@ -131,8 +132,10 @@ final class NowPlaying {
                 + "$TM=[Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager,Windows.Media.Control,ContentType=WindowsRuntime];"
                 + "$mgr=Await ($TM::RequestAsync()) ($TM);"
                 + "$s=$null;"
-                + "foreach($c in $mgr.GetSessions()){if($c.SourceAppUserModelId -match 'Spotify'){$s=$c;break}};"
-                + (spotifyOnly ? "" : "if(-not $s){$s=$mgr.GetCurrentSession()};")
+                + "$best=0;"
+                + "foreach($c in $mgr.GetSessions()){"
+                + "$rank=1+2*[int]([int]$c.GetPlaybackInfo().PlaybackStatus -eq 4)+[int]($c.SourceAppUserModelId -match 'Spotify');"
+                + "if($rank -gt $best){$best=$rank;$s=$c}};"
                 + body
                 + "}catch{'ERR: '+$_.Exception.Message}";
     }

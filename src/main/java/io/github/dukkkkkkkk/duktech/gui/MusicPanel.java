@@ -42,6 +42,7 @@ final class MusicPanel {
         if (song == null) {
             int line = top + 4;
             for (var part : ui.font.split(net.minecraft.network.chat.Component.literal(watcher.status()), textW)) {
+                if (line > top + ART - 8) break;
                 ui.g.drawString(ui.font, part, textX, line, ui.dim(), false);
                 line += 10;
             }
@@ -88,7 +89,9 @@ final class MusicPanel {
         ui.button(left, row, inner, 14, button, false, () -> {
             if (song != null) chat.say(song);
         });
-        if (on) ui.centered("Next message in " + time(chat.secondsLeft() * 1000), cx, row + 19, ui.dim());
+        if (on && song != null && !chat.allowed(song)) {
+            ui.button(left, row + 17, inner, 13, "Allow non-Spotify in chat", false, chat::allowOtherApps);
+        } else if (on) ui.centered("Next message in " + time(chat.secondsLeft() * 1000), cx, row + 19, ui.dim());
     }
 
     void close() {

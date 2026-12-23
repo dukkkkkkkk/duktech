@@ -82,7 +82,7 @@ final class FontPanel {
         // From the bottom up: message, which settings to change, preview. The list gets the rest.
         int bottom = y + h - 13;
         boolean showMessage = System.nanoTime() - messageUntil < 0;
-        ui.text(ui.fit(showMessage ? message : "Click a font to use it. Fonts are saved in config/duktech/fonts", inner),
+        ui.text(ui.fit(showMessage ? message : "Click a font to get it, then again to use it", inner),
                 left, bottom, showMessage ? ui.accent() : ui.dim());
         if (targets.size() > 1) {
             bottom -= 17;

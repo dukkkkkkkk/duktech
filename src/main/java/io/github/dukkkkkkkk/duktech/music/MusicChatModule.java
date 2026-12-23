@@ -27,7 +27,7 @@ public final class MusicChatModule extends Module {
     private final BooleanSetting spotifyOnly = addSettings(
             new BooleanSetting("Spotify Only", "Off = also announce other media apps. Careful: that includes browser video titles.", true));
 
-    /** Wait this long after joining or enabling, so the message isn't sent while still loading in. */
+    /** Wait at least this long after joining, so the message isn't sent while still loading in. */
     private static final long JOIN_DELAY_NANOS = 15_000_000_000L;
 
     private final Logger log;
@@ -42,7 +42,7 @@ public final class MusicChatModule extends Module {
 
     @Override
     protected void onEnable() {
-        nextAt = System.nanoTime() + JOIN_DELAY_NANOS;
+        nextAt = System.nanoTime() + intervalNanos();
         lastSong = "";
         if (!NowPlaying.SUPPORTED) {
             log.warn("MusicChat: reading the current song only works on Windows, so nothing will be sent.");
@@ -59,7 +59,7 @@ public final class MusicChatModule extends Module {
         }
         if (looking || nextAt - now > 0 || !NowPlaying.SUPPORTED) return;
 
-        nextAt = now + interval.get() * 60_000_000_000L;
+        nextAt = now + intervalNanos();
         look(song -> {
             if (!isEnabled() || song == null || !song.playing()) return;
             String key = song.title() + "\n" + song.artist();
@@ -90,11 +90,31 @@ public final class MusicChatModule extends Module {
         });
     }
 
-    void say(Song song) {
+    public void say(Song song) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return; // left the server while we were looking
         mc.player.connection.sendChat(line(song));
     }
+
+    // ── for the ClickGUI tab ─────────────────────────────────
+
+    public boolean spotifyOnly() { return spotifyOnly.get(); }
+
+    public int intervalMinutes() { return interval.get(); }
+
+    public void changeInterval(int minutes) {
+        int old = interval.get();
+        interval.setValue(Math.max(interval.getMin(), Math.min(interval.getMax(), old + minutes)));
+        saveContainerSettings();
+        nextAt += (interval.get() - old) * 60_000_000_000L; // applies to the wait already running too
+    }
+
+    /** Seconds until the next message is due. */
+    public long secondsLeft() {
+        return Math.max(0, (nextAt - System.nanoTime()) / 1_000_000_000L);
+    }
+
+    private long intervalNanos() { return interval.get() * 60_000_000_000L; }
 
     String line(Song song) {
         return song.chatLine(prefix.get(), showArtist.get());

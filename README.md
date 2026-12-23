@@ -1,10 +1,12 @@
 # DukTech
 
 A Hackware plugin with everything from the Jelly plugin, plus **MusicChat**, which says what song
-you're playing in chat every so often.
+you're playing in chat every so often, and a font browser. The music and fonts are in their own
+**DukTech** tab in the ClickGUI.
 
 | What | Turn it on |
 |---|---|
+| **Music player and fonts** | ClickGUI → **DukTech** tab |
 | **MusicChat**: "Listening to *song* by *artist*" in chat every few minutes | **DukTech** category → **MusicChat** |
 | **JellyTheme**: see-through, wobbly jelly ClickGUI | **DukTech** category → **JellyTheme** |
 | **Snowfall**: snowflakes falling over your screen | **DukTech** category → **Snowfall** |
@@ -14,10 +16,25 @@ you're playing in chat every so often.
 
 Open `preview.html` in a browser to play with the shaders outside the game.
 
+## The DukTech tab
+
+**Music** shows the song that's playing with its cover, and has previous / play / next buttons. Under
+that you can turn MusicChat on or off, change how often it posts, and post the song right now.
+
+**Fonts** has about 1,900 Google Fonts, plus the ones on your PC. Point at a font to preview it, click
+to download it, then click again to use it. If Hackware has more than one font setting, buttons at the
+bottom choose which ones to change. **Default font** undoes it.
+
+- The first time you use a font you just downloaded, DukTech reloads itself for a moment. Hackware only
+  takes new fonts while a plugin is loading.
+- Fonts are saved in `.minecraft/config/duktech/fonts`. Put your own `.ttf` or `.otf` files there and
+  type `.reload duktech` to add them.
+
 ## MusicChat
 
 Windows only. It reads the song from Windows itself (the same place the volume popup gets it), so
-there's no Spotify login. Nothing is sent while the music is paused.
+there's no Spotify login. Nothing is sent while the music is paused. The first message comes one full
+interval after you turn it on.
 
 | Setting | Default | |
 |---|---|---|
@@ -27,7 +44,7 @@ there's no Spotify login. Nothing is sent while the music is paused.
 | Skip Repeats | off | Stay quiet if it's the same song as last time |
 | Spotify Only | on | Off also announces other media apps, **including the titles of browser videos** |
 
-- `.song` shows only you what it can see right now. Use this to check it works.
+- `.song` shows only you what it can see right now.
 - `.song say` sends it to chat straight away.
 
 ## Install

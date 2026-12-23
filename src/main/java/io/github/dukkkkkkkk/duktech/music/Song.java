@@ -5,7 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /** The track a media app reports, and how it turns into a chat line. */
-record Song(String title, String artist, boolean playing) {
+public record Song(String title, String artist, boolean playing, long positionMs, long lengthMs) {
 
     /** Vanilla's chat limit; servers kick for anything longer. */
     static final int MAX_CHAT = 256;
@@ -16,7 +16,13 @@ record Song(String title, String artist, boolean playing) {
         String title = clean(string(o, "title"));
         if (title.isEmpty()) return null;
         JsonElement playing = o.get("playing");
-        return new Song(title, clean(string(o, "artist")), playing != null && playing.getAsBoolean());
+        return new Song(title, clean(string(o, "artist")), playing != null && playing.getAsBoolean(),
+                number(o, "position"), number(o, "length"));
+    }
+
+    /** Whether this is the same track, wherever it is up to. */
+    public boolean sameTrack(Song other) {
+        return other != null && title.equals(other.title) && artist.equals(other.artist);
     }
 
     /** e.g. "Listening to Song by Artist", or without the "by" part if there is no artist. */
@@ -36,5 +42,10 @@ record Song(String title, String artist, boolean playing) {
     private static String string(JsonObject o, String key) {
         JsonElement e = o.get(key);
         return e == null || e.isJsonNull() ? "" : e.getAsString();
+    }
+
+    private static long number(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e == null || e.isJsonNull() ? 0 : e.getAsLong();
     }
 }

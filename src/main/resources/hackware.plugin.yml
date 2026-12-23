@@ -5,4 +5,4 @@ version: 1.0.0
 main: io.github.dukkkkkkkk.duktech.DukTechPlugin
 authors:
   - dukkkkkkkk
-description: All the Jelly stuff (shaders, sky, ClickGUI theme, snowfall) plus MusicChat, which tells chat what song you're playing every so often.
+description: All the Jelly stuff (shaders, sky, ClickGUI theme, snowfall) plus a ClickGUI tab with a music player and font browser, and MusicChat, which tells chat what song you're playing.
